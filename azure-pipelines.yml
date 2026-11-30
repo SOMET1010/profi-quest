@@ -1,0 +1,45 @@
+# Profi Quest quality gate — Azure DevOps is the execution plane.
+# GitHub remains a source-code repository only.
+# Modèle : mission-maestro/azure-pipelines.yml (maestro-quality, pipeline n° 44).
+# Déclenchement MANUEL au départ (pas de double CI, pas d'usage non validé).
+trigger: none
+pr: none
+
+name: profi-quest-quality-$(Date:yyyyMMdd)$(Rev:.r)
+
+pool:
+  vmImage: ubuntu-22.04
+
+variables:
+  CI: 'true'
+
+jobs:
+  - job: quality
+    displayName: 'TypeScript, lint, build'
+    timeoutInMinutes: 20
+    steps:
+      - checkout: self
+        clean: true
+
+      - task: NodeTool@0
+        displayName: 'Node.js 22'
+        inputs:
+          versionSpec: '22.x'
+
+      # bun.lockb généré par Lovable (cache npm privé) : installation depuis package-lock.json.
+      - bash: npm ci --no-audit --no-fund
+        displayName: 'Install locked dependencies (npm ci)'
+
+      - bash: |
+          set -euo pipefail
+          npx tsc --noEmit -p tsconfig.app.json
+          npx tsc --noEmit -p tsconfig.node.json
+        displayName: 'TypeScript'
+
+      - bash: npm run lint
+        displayName: 'ESLint'
+
+      # Le build est vérifié même si le lint échoue (dette de lint existante).
+      - bash: npm run build
+        displayName: 'Production build'
+        condition: succeededOrFailed()
